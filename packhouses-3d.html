@@ -1380,7 +1380,7 @@ canvas.addEventListener("pointerup", function(e){
 });
 canvas.addEventListener("pointercancel", function(){ drag = null; canvas.classList.remove("drag"); });
 canvas.addEventListener("contextmenu", function(e){ e.preventDefault(); });
-canvas.addEventListener("wheel", function(e){ e.preventDefault(); cam.r = Math.max(60, Math.min(620, cam.r * (1 + Math.sign(e.deltaY) * 0.09))); goal = null; needsDraw = true; }, { passive:false });
+canvas.addEventListener("wheel", function(e){ e.preventDefault(); cam.r = Math.max(60, Math.min(620, cam.r * Math.exp(e.deltaY * (e.ctrlKey ? 0.006 : 0.001)))); goal = null; needsDraw = true; }, { passive:false });
 
 /* ============ toggles ============ */
 var state = { roof:false, ghost:true, fit:true, tags:false, flows:false };

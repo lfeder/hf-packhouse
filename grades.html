@@ -99,7 +99,11 @@ svg text.el{font-family:"IBM Plex Mono",monospace;font-weight:600;letter-spacing
       <button type="button" id="v-iso" aria-pressed="true">Iso</button>
       <button type="button" id="v-plan" aria-pressed="false">Plan</button>
     </div>
-        <div class="grp">
+    <div class="grp">
+      <button type="button" id="z-out" aria-label="Zoom out">−</button>
+      <button type="button" id="z-in" aria-label="Zoom in">+</button>
+    </div>
+    <div class="grp">
       <button type="button" id="t-bld" aria-pressed="false">Buildings and trucks</button>
     </div>
   </div>
@@ -766,7 +770,11 @@ canvas.addEventListener("pointermove", function(e){ if (!drag) return; var dx = 
   else { cam.az -= dx * 0.006; cam.pol = Math.max(0.02, Math.min(1.5, cam.pol - dy * 0.005)); } needs = true; });
 canvas.addEventListener("pointerup", function(){ drag = null; canvas.classList.remove("drag"); });
 canvas.addEventListener("contextmenu", function(e){ e.preventDefault(); });
-canvas.addEventListener("wheel", function(e){ e.preventDefault(); cam.r = Math.max(80, Math.min(1200, cam.r * (1 + Math.sign(e.deltaY) * 0.09))); goal = null; needs = true; }, { passive:false });
+function zoomed(r, by){ return Math.max(40, Math.min(1200, r * by)); }
+[["in", 0.8], ["out", 1.25]].forEach(function(z){ $("#z-" + z[0]).addEventListener("click", function(){
+  var at = goal ? goal.to : cam; goal = { from:Object.assign({}, cam), to:{ az:at.az, pol:at.pol, r:zoomed(at.r, z[1]) }, t:0 }; needs = true; }); });
+/* by how far the fingers move, not per event: a trackpad sends dozens a swipe; a pinch arrives as ctrl + small deltas */
+canvas.addEventListener("wheel", function(e){ e.preventDefault(); cam.r = zoomed(cam.r, Math.exp(e.deltaY * (e.ctrlKey ? 0.006 : 0.001))); goal = null; needs = true; }, { passive:false });
 function resize(){ var w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); needs = true; }
 addEventListener("resize", resize);
 var v3 = new THREE.Vector3();
