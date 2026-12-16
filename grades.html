@@ -484,7 +484,7 @@ sun.shadow.mapSize.set(2048, 2048); var sc = sun.shadow.camera; sc.left = -230; 
 sun.target.position.set(600, 0, 590); scene.add(sun, sun.target);
 var root = new THREE.Group(); scene.add(root);
 function lam(c, o){ o = o || {}; return new THREE.MeshLambertMaterial({ color:c, transparent:o.op !== undefined, opacity:o.op === undefined ? 1 : o.op, side:o.side || THREE.FrontSide, depthWrite:o.dw !== false }); }
-var M = { wall:lam(0x2E2C29), eco:lam(0xC22CC7), bld:lam(0xFFFFFF, { op:.55, dw:false, side:THREE.DoubleSide }), truck:lam(0xF4F4F0), dark:lam(0x3A3F45), dock:lam(0xB23A2B), roll:lam(0xF0F0F0), step:lam(0xB9B5AA), tire:lam(0x15181C) };
+var M = { wall:lam(0x2E2C29), eco:lam(0xC22CC7), bld:lam(0xFFFFFF, { op:.55, dw:false, side:THREE.DoubleSide }), truck:lam(0xF4F4F0), dark:lam(0x3A3F45), dock:lam(0xB23A2B), roll:lam(0xF0F0F0), step:lam(0xB9B5AA), tire:lam(0x15181C), lift:lam(0xE0A021), open:lam(0x15181C, { op:.4, dw:false }) };
 function box(w, h, d, m, x, y, z, g){ var o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; (g || root).add(o); return o; }
 var edgeM = new THREE.LineBasicMaterial({ color:0x15181C, transparent:true, opacity:.55 });
 function edges(o){ var e = new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 20), edgeM); e.position.copy(o.position); e.rotation.copy(o.rotation); o.parent.add(e); }
@@ -565,6 +565,7 @@ function drapeTopo(){
   topoTags.forEach(function(t){ t.el.hidden = !topoGrp.visible; });
 }
 /* buildings, docks, doors, trucks */
+var atGrade = function(o){ return o.type === "rollup" && !o.forklift && o.face === "W"; };   /* a roll-up a box truck works from */
 function toSite(id, x, z){ var P = SITE[id], b = L[id]; return [P.x + b.D - z, P.y + x]; }
 var BG = {}, BT = { ph80:[], fert80:[] };   /* each building's group, and its tags, raised or lowered to its floor */
 /* The angled docks' concrete: one triangle along the wall under both doors, its face turned 22.5° toward the truck
@@ -598,7 +599,10 @@ function dockFace(id, o){
     var c = (o.a + o.b) / 2, w = o.b - o.a, p, along;
     if (o.face === "N"){ p = toSite(id, c, 0); along = "y"; } else if (o.face === "S"){ p = toSite(id, c, b.D); along = "y"; }
     else if (o.face === "W"){ p = toSite(id, 0, c); along = "x"; } else { p = toSite(id, b.W, c); along = "x"; }
-    box(along === "y" ? 0.4 : w, o.h, along === "y" ? w : 0.4, o.type === "dock" ? M.dock : o.type === "rollup" ? M.roll : M.dark, p[0], o.h / 2, p[1], grp);
+    if (atGrade(o)){   /* rolled up: the bottom of the curtain, the frame and the dark opening */
+      box(w, 1.6, 0.5, M.roll, p[0], o.h - 0.8, p[1], grp); box(w, o.h - 1.6, 0.2, M.open, p[0], o.h / 2 - 0.8, p[1], grp);
+      [-1, 1].forEach(function(d){ box(0.6, o.h + 0.6, 0.8, M.tire, p[0] + d * (w / 2 + 0.3), o.h / 2 + 0.3, p[1], grp); }); box(w, 0.6, 0.8, M.tire, p[0], o.h + 0.3, p[1], grp);
+    } else box(along === "y" ? 0.4 : w, o.h, along === "y" ? w : 0.4, o.type === "dock" ? M.dock : o.type === "rollup" ? M.roll : M.dark, p[0], o.h / 2, p[1], grp);
     if (o.type === "dock"){   /* the shelter: two side pads and a header, 2 ft out, that the trailer backs into */
       var f = dockFace(id, o), g = new THREE.Group(); g.position.set(f.x, 0, f.y); g.rotation.y = -f.th; grp.add(g);
       [-4.75, 4.75].forEach(function(z){ box(2, o.h + 1.2, 0.9, M.tire, 1, (o.h + 1.2) / 2, z, g); }); box(2, 1.2, 8.6, M.tire, 1, o.h + 0.6, 0, g);
@@ -606,18 +610,36 @@ function dockFace(id, o){
     tag2(o.mark, p[0] + (o.face === "N" ? 4 : o.face === "S" ? -4 : 0), o.h + 2, p[1] + (o.face === "W" ? -4 : o.face === "E" ? 4 : 0), "mark" + (o.type === "dock" ? " dock" : ""));
   });
 });
-/* a pair of 3.3 ft wheels on one axle, standing on the ground at height y */
-function axle(x, y, g){
-  [-3.75, 3.75].forEach(function(z){ [[1.65, 0.9, M.tire], [0.75, 1, M.step]].forEach(function(c){
-    var o = new THREE.Mesh(new THREE.CylinderGeometry(c[0], c[0], c[1], 24), c[2]); o.rotation.x = Math.PI / 2; o.position.set(x, y + 1.65, z); o.castShadow = true; g.add(o); }); });
+/* a pair of wheels on one axle, standing on the ground at height y: 3.3 ft across unless given */
+function axle(x, y, g, r, half){ r = r || 1.65; half = half || 3.75;
+  [-half, half].forEach(function(z){ [[r, 0.9, M.tire], [r * 0.45, 1, M.step]].forEach(function(c){
+    var o = new THREE.Mesh(new THREE.CylinderGeometry(c[0], c[0], c[1], 24), c[2]); o.rotation.x = Math.PI / 2; o.position.set(x, y + r, z); o.castShadow = true; g.add(o); }); });
 }
 function cab(x, y, g){ box(8, 6.2, 8, M.truck, x, y + 5.3, 0, g); box(8, 0.7, 5, M.dark, x, y + 1.85, 0, g); }
-function rig(x, y, ang, len, parent){
+/* a 24 ft box truck, the box and cab on one frame, its tail s ft out */
+function boxTruck(s, y, g){
+  box(24, 7.5, 8.2, M.truck, s + 12, y + 7.75, 0, g); box(30, 0.6, 5, M.dark, s + 15, y + 3.4, 0, g); box(0.2, 6.6, 7.4, M.tire, s, y + 7.7, 0, g);
+  box(6.6, 6, 7.6, M.truck, s + 27.5, y + 5, 0, g); box(0.2, 2.4, 6.8, M.tire, s + 30.8, y + 6.3, 0, g); box(2.6, 2, 7.7, M.tire, s + 28.6, y + 6.4, 0, g);
+}
+/* at grade: the truck stands GAP ft off the open door, and a forklift at deck height or the truck's own lift gate takes the pallets */
+var GAP = 14;
+function forklift(y, g){
+  box(5.4, 2.2, 3.6, M.lift, 5, y + 1.9, 0, g); box(1.4, 1.4, 3.6, M.tire, 2.6, y + 3.4, 0, g); box(4, 0.25, 3.6, M.tire, 5.6, y + 7, 0, g);
+  [[3.8, -1.6], [3.8, 1.6], [7.4, -1.6], [7.4, 1.6]].forEach(function(q){ box(0.25, 4, 0.25, M.tire, q[0], y + 5, q[1], g); });
+  [-1.1, 1.1].forEach(function(z){ box(0.4, 8.6, 0.4, M.tire, 8.3, y + 4.6, z, g); box(4.4, 0.2, 0.5, M.tire, 10.7, y + 4.1, z, g); });
+  box(4, 4, 4, M.step, 10.8, y + 6.2, 0, g); axle(3.4, y, g, 0.8, 1.6); axle(7.2, y, g, 0.9, 1.6);
+}
+function liftGate(y, g){
+  box(5, 0.25, 7.6, M.dark, GAP - 2.5, y + 0.3, 0, g); box(4, 4, 4, M.step, GAP - 2.6, y + 2.45, 0, g);
+  [-3.6, 3.6].forEach(function(z){ box(0.4, 4, 0.4, M.tire, GAP - 0.2, y + 2.1, z, g); });
+}
+function rig(x, y, ang, len, parent, load){
   var g = new THREE.Group(), ground = gAt(x + Math.cos(ang) * len / 2, y + Math.sin(ang) * len / 2); g.position.set(x, 0, y); g.rotation.y = -ang; parent.add(g);
-  var bodyH = len > 30 ? 8.6 : 7.5;
-  box(len, bodyH, 8.2, M.truck, 1 + len / 2, ground + 4 + bodyH / 2, 0, g); box(len, 0.5, 8, M.dark, 1 + len / 2, ground + 3.7, 0, g);
+  var under = function(a){ return gAt(x + Math.cos(ang) * a, y + Math.sin(ang) * a); };
+  if (len < 30){ var s = load ? GAP : 1; boxTruck(s, under(s + 12), g); [s + 6, s + 27.5].forEach(function(a){ axle(a, under(a), g); }); if (load) load(under(7), g); return; }
+  box(len, 8.6, 8.2, M.truck, 1 + len / 2, ground + 8.3, 0, g); box(len, 0.5, 8, M.dark, 1 + len / 2, ground + 3.7, 0, g);
   cab(len + 6, ground, g);
-  (len > 30 ? [6, 10.2, len - 7, len - 2.8, len + 7] : [7, len + 6]).forEach(function(a){ axle(a, gAt(x + Math.cos(ang) * a, y + Math.sin(ang) * a), g); });
+  [6, 10.2, len - 7, len - 2.8, len + 7].forEach(function(a){ axle(a, under(a), g); });
 }
 /* what differs between the schemes: walls, where the trucks stand, labels */
 /* Lot 9 next door, traced from the CEAd sheet (±3 ft): the shop facing the court and the near end of the Existing
@@ -646,7 +668,7 @@ function trucks(k){
   [["ph80", L.ph80], ["fert80", L.fert80]].forEach(function(bb){
     var id = bb[0], b = bb[1];
     b.openings.filter(function(o){ return o.type === "dock"; }).forEach(function(o){ var f = dockFace(id, o); rig(f.x, f.y, f.th, o.truck === "box" ? 24 : (o.rig || 45), TG[k]); });
-    b.openings.filter(function(o){ return o.type === "rollup" && !o.forklift && o.face === "W"; }).forEach(function(o){ var p = toSite(id, 0, (o.a + o.b) / 2); rig(p[0], p[1], -Math.PI / 2, 24, TG[k]); });
+    b.openings.filter(atGrade).forEach(function(o){ var p = toSite(id, 0, (o.a + o.b) / 2); rig(p[0], p[1], -Math.PI / 2, 24, TG[k], o.room === "Cold storage" ? liftGate : forklift); });
   });
   if (k === "split") return;   /* no forklift ramp: the lane is about level with the yard */
   var g = new THREE.Group(); g.position.set(WALL + 7, gAt(WALL + 30, FRAMP.y0 - 8), FRAMP.y0 - 8); TG[k].add(g);   /* a flatbed by the forklift ramp */
