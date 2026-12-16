@@ -480,7 +480,7 @@ sun.shadow.mapSize.set(2048, 2048); var sc = sun.shadow.camera; sc.left = -230; 
 sun.target.position.set(600, 0, 590); scene.add(sun, sun.target);
 var root = new THREE.Group(); scene.add(root);
 function lam(c, o){ o = o || {}; return new THREE.MeshLambertMaterial({ color:c, transparent:o.op !== undefined, opacity:o.op === undefined ? 1 : o.op, side:o.side || THREE.FrontSide, depthWrite:o.dw !== false }); }
-var M = { wall:lam(0x2E2C29), eco:lam(0xC22CC7), bld:lam(0xFFFFFF, { op:.55, dw:false, side:THREE.DoubleSide }), truck:lam(0xF4F4F0), dark:lam(0x3A3F45), dock:lam(0xB23A2B), roll:lam(0xF0F0F0), step:lam(0xB9B5AA) };
+var M = { wall:lam(0x2E2C29), eco:lam(0xC22CC7), bld:lam(0xFFFFFF, { op:.55, dw:false, side:THREE.DoubleSide }), truck:lam(0xF4F4F0), dark:lam(0x3A3F45), dock:lam(0xB23A2B), roll:lam(0xF0F0F0), step:lam(0xB9B5AA), tire:lam(0x15181C) };
 function box(w, h, d, m, x, y, z, g){ var o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; (g || root).add(o); return o; }
 var edgeM = new THREE.LineBasicMaterial({ color:0x15181C, transparent:true, opacity:.55 });
 function edges(o){ var e = new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 20), edgeM); e.position.copy(o.position); e.rotation.copy(o.rotation); o.parent.add(e); }
@@ -595,11 +595,18 @@ var WEDGE = { ph80:new THREE.Group(), fert80:new THREE.Group() }; root.add(WEDGE
     tag2(o.mark, p[0] + (o.face === "N" ? 4 : o.face === "S" ? -4 : 0), o.h + 2, p[1] + (o.face === "W" ? -4 : o.face === "E" ? 4 : 0), "mark" + (o.type === "dock" ? " dock" : ""));
   });
 });
+/* a pair of 3.3 ft wheels on one axle, standing on the ground at height y */
+function axle(x, y, g){
+  [-3.75, 3.75].forEach(function(z){ [[1.65, 0.9, M.tire], [0.75, 1, M.step]].forEach(function(c){
+    var o = new THREE.Mesh(new THREE.CylinderGeometry(c[0], c[0], c[1], 24), c[2]); o.rotation.x = Math.PI / 2; o.position.set(x, y + 1.65, z); o.castShadow = true; g.add(o); }); });
+}
+function cab(x, y, g){ box(8, 6.2, 8, M.truck, x, y + 5.3, 0, g); box(8, 0.7, 5, M.dark, x, y + 1.85, 0, g); }
 function rig(x, y, ang, len, parent){
   var g = new THREE.Group(), ground = gAt(x + Math.cos(ang) * len / 2, y + Math.sin(ang) * len / 2); g.position.set(x, 0, y); g.rotation.y = -ang; parent.add(g);
   var bodyH = len > 30 ? 8.6 : 7.5;
   box(len, bodyH, 8.2, M.truck, 1 + len / 2, ground + 4 + bodyH / 2, 0, g); box(len, 0.5, 8, M.dark, 1 + len / 2, ground + 3.7, 0, g);
-  box(8, 7.6, 8, M.truck, len + 6, ground + 4.6, 0, g); box(8, 1.2, 8, M.dark, len + 6, ground + 0.8, 0, g);
+  cab(len + 6, ground, g);
+  (len > 30 ? [6, 10.2, len - 7, len - 2.8, len + 7] : [7, len + 6]).forEach(function(a){ axle(a, gAt(x + Math.cos(ang) * a, y + Math.sin(ang) * a), g); });
 }
 /* what differs between the schemes: walls, where the trucks stand, labels */
 /* Lot 9 next door, traced from the CEAd sheet (±3 ft): the shop facing the court and the near end of the Existing
@@ -632,7 +639,7 @@ function trucks(k){
   });
   if (k === "split") return;   /* no forklift ramp: the lane is about level with the yard */
   var g = new THREE.Group(); g.position.set(WALL + 7, gAt(WALL + 30, FRAMP.y0 - 8), FRAMP.y0 - 8); TG[k].add(g);   /* a flatbed by the forklift ramp */
-  box(40, 0.8, 8.2, M.dark, 20, 4, 0, g); box(8, 7.6, 8, M.truck, 45, 4.6, 0, g);
+  box(40, 0.8, 8.2, M.dark, 20, 4, 0, g); cab(45, 0, g); [5, 9.2, 33, 37.2, 46].forEach(function(a){ axle(a, 0, g); });
   for (var i = 0; i < 4; i++) box(3.6, 3.4, 3.6, M.step, 4 + i * 9, 6.1, 0, g);
 }
 /* a wall segment along x0,y0 → x1,y1, standing from lo up to hi */
