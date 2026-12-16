@@ -566,32 +566,39 @@ var BG = {}, BT = { ph80:[], fert80:[] };   /* each building's group, and its ta
 /* The angled docks' concrete: one triangle along the wall under both doors, its face turned 22.5° toward the truck
    path, 4 ft tall from the bottom of the well up to the floor. Drawn on its own so it shows with the buildings off. */
 var WEDGE = { ph80:new THREE.Group(), fert80:new THREE.Group() }; root.add(WEDGE.ph80, WEDGE.fert80);
-(function(){
-  var conc = lam(0xA8A49B);
-  [["ph80", L.ph80], ["fert80", L.fert80]].forEach(function(bb){
-    var id = bb[0], b = bb[1], P = SITE[id], ds = b.openings.filter(function(o){ return o.type === "dock" && o.angle; });
-    if (!ds.length) return;
-    var th = ds[0].angle * Math.PI / 180, seal = ds[0].seal || 1.5;
-    var a0 = Math.min.apply(null, ds.map(function(o){ return o.a; }));
-    var a1 = Math.max.apply(null, ds.map(function(o){ return o.a + ((o.b - o.a) * Math.cos(th) + 2 * seal) * Math.cos(th); }));
-    var depth = (a1 - a0) * Math.tan(th);
-    /* local [x along the wall, z out from it], z < 0 outside the N face, to site */
-    var tri = [[a0, 0], [a1, 0], [a0, -depth]].map(function(q){ return [P.x + b.D - q[1], P.y + q[0]]; });
-    var shape = new THREE.Shape(tri.map(function(q){ return new THREE.Vector2(q[0], -q[1]); }));
-    var m = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth:DROP, bevelEnabled:false }), conc);
-    m.rotation.x = -Math.PI / 2; m.position.y = -DROP; m.castShadow = m.receiveShadow = true; WEDGE[id].add(m); edges(m);
-  });
-})();
+function wedgeOf(id){
+  var b = L[id], P = SITE[id], ds = b.openings.filter(function(o){ return o.type === "dock" && o.angle; });
+  if (!ds.length) return null;
+  var th = ds[0].angle * Math.PI / 180, seal = ds[0].seal || 1.5;
+  var a0 = Math.min.apply(null, ds.map(function(o){ return o.a; }));
+  var a1 = Math.max.apply(null, ds.map(function(o){ return o.a + ((o.b - o.a) * Math.cos(th) + 2 * seal) * Math.cos(th); }));
+  var depth = (a1 - a0) * Math.tan(th);
+  /* local [x along the wall, z out from it], z < 0 outside the N face, to site */
+  var tri = [[a0, 0], [a1, 0], [a0, -depth]].map(function(q){ return [P.x + b.D - q[1], P.y + q[0]]; });
+  return { a1:a1, shape:new THREE.Shape(tri.map(function(q){ return new THREE.Vector2(q[0], -q[1]); })) };
+}
+function wedge(w, h, y, m, g){ var o = new THREE.Mesh(new THREE.ExtrudeGeometry(w.shape, { depth:h, bevelEnabled:false }), m); o.rotation.x = -Math.PI / 2; o.position.y = y; g.add(o); edges(o); return o; }
+["ph80", "fert80"].forEach(function(id){ var w = wedgeOf(id), m; if (w){ m = wedge(w, DROP, -DROP, lam(0xA8A49B), WEDGE[id]); m.castShadow = m.receiveShadow = true; } });
+/* where a dock's centreline meets the face the truck backs to: the wall, or the angled concrete in front of it */
+function dockFace(id, o){
+  var c = (o.a + o.b) / 2, th = (o.angle || 0) * Math.PI / 180, s = o.angle ? (wedgeOf(id).a1 - c) * Math.sin(th) : 0, p = toSite(id, c, 0);
+  return { x:p[0] + s * Math.cos(th), y:p[1] + s * Math.sin(th), th:th };
+}
 [["ph80", PH], ["fert80", FE]].forEach(function(bb){
   var id = bb[0], r = bb[1], b = L[id], grp = BG[id] = new THREE.Group(); root.add(grp);
   var tag2 = function(){ var t = tag.apply(null, arguments); BT[id].push({ t:t, y:t.p.y }); return t; };
   edges(box(r.w, b.eave, r.h, M.bld, r.x + r.w / 2, b.eave / 2, r.y + r.h / 2, grp));
+  var w0 = wedgeOf(id); if (w0) wedge(w0, 12, 0, M.bld, grp);   /* the insulated dock house on the angled concrete */
   BT[id].name = tag2(b.name, r.x + r.w / 2, b.eave + 4, r.y + r.h / 2, "");
   b.openings.filter(function(o){ return o.face !== "I" && o.type !== "louvre"; }).forEach(function(o){
     var c = (o.a + o.b) / 2, w = o.b - o.a, p, along;
     if (o.face === "N"){ p = toSite(id, c, 0); along = "y"; } else if (o.face === "S"){ p = toSite(id, c, b.D); along = "y"; }
     else if (o.face === "W"){ p = toSite(id, 0, c); along = "x"; } else { p = toSite(id, b.W, c); along = "x"; }
     box(along === "y" ? 0.4 : w, o.h, along === "y" ? w : 0.4, o.type === "dock" ? M.dock : o.type === "rollup" ? M.roll : M.dark, p[0], o.h / 2, p[1], grp);
+    if (o.type === "dock"){   /* the shelter: two side pads and a header, 2 ft out, that the trailer backs into */
+      var f = dockFace(id, o), g = new THREE.Group(); g.position.set(f.x, 0, f.y); g.rotation.y = -f.th; grp.add(g);
+      [-4.75, 4.75].forEach(function(z){ box(2, o.h + 1.2, 0.9, M.tire, 1, (o.h + 1.2) / 2, z, g); }); box(2, 1.2, 8.6, M.tire, 1, o.h + 0.6, 0, g);
+    }
     tag2(o.mark, p[0] + (o.face === "N" ? 4 : o.face === "S" ? -4 : 0), o.h + 2, p[1] + (o.face === "W" ? -4 : o.face === "E" ? 4 : 0), "mark" + (o.type === "dock" ? " dock" : ""));
   });
 });
@@ -634,7 +641,7 @@ var rel = function(v){ return (v > 0.004 ? "+" : v < -0.004 ? "−" : "") + Math
 function trucks(k){
   [["ph80", L.ph80], ["fert80", L.fert80]].forEach(function(bb){
     var id = bb[0], b = bb[1];
-    b.openings.filter(function(o){ return o.type === "dock"; }).forEach(function(o){ var p = toSite(id, (o.a + o.b) / 2, 0); rig(p[0] + (o.angle ? 2.3 : 0), p[1], (o.angle || 0) * Math.PI / 180, o.truck === "box" ? 24 : (o.rig || 45), TG[k]); });
+    b.openings.filter(function(o){ return o.type === "dock"; }).forEach(function(o){ var f = dockFace(id, o); rig(f.x, f.y, f.th, o.truck === "box" ? 24 : (o.rig || 45), TG[k]); });
     b.openings.filter(function(o){ return o.type === "rollup" && !o.forklift && o.face === "W"; }).forEach(function(o){ var p = toSite(id, 0, (o.a + o.b) / 2); rig(p[0], p[1], -Math.PI / 2, 24, TG[k]); });
   });
   if (k === "split") return;   /* no forklift ramp: the lane is about level with the yard */
